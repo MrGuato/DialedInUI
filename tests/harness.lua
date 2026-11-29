@@ -172,6 +172,10 @@ C_CVar = {
 local reloads = 0
 C_UI = { Reload = function() reloads = reloads + 1 end }
 
+local playerName = "Tester"
+function UnitName() return playerName end
+function GetRealmName() return "Realm" end
+
 -- Frames: enough for the picker window.
 local frames = {}
 local function newFrame(ftype, name)
@@ -224,6 +228,7 @@ end
 local ns = {}
 local files = {}
 for line in io.lines(dir .. "/DialedInUI.toc") do
+    line = line:gsub("\r$", "")  -- a Windows checkout has CRLF line endings
     if line:match("%.lua$") then files[#files + 1] = line end
 end
 for _, f in ipairs(files) do
@@ -325,15 +330,15 @@ assert(#store.layouts == 2 and store.layouts[2].layoutName == "DialedInUI" and s
 assert(calls.setActive[#calls.setActive] == 5)
 assert(cvars.statusTextDisplay == "BOTH" and cvars.cooldownViewerEnabled == "1" and cvars.cameraDistanceMaxZoomFactor == "2")
 assert(toggles[1] and toggles[2] and not toggles[3], "bars 2-3 on, 4 off")
-assert(db.undo.layout.name == "My Layout" and db.undo.cvars.statusTextDisplay == "NONE")
+assert(DialedInUICharDB.undo.layout.name == "My Layout" and DialedInUICharDB.undo.cvars.statusTextDisplay == "NONE")
 assert(db.applied == "center" and db.notice:find("Center Stage", 1, true))
 
 -- A second preset replaces the DialedInUI layout in place and keeps the original undo point.
 assert(ns.Apply("healer", true))
 assert(#store.layouts == 2 and store.layouts[2].layoutName == "DialedInUI" and store.active == 5)
-assert(db.undo.layout.name == "My Layout")
-assert(db.undo.cvars.statusTextDisplay == "NONE", "first remembered value must survive")
-assert(db.undo.cvars.enableMouseoverCast == "0" and cvars.enableMouseoverCast == "1")
+assert(DialedInUICharDB.undo.layout.name == "My Layout")
+assert(DialedInUICharDB.undo.cvars.statusTextDisplay == "NONE", "first remembered value must survive")
+assert(DialedInUICharDB.undo.cvars.enableMouseoverCast == "0" and cvars.enableMouseoverCast == "1")
 
 -- Undo removes the layout and puts settings and bars back.
 slash("undo")
@@ -343,7 +348,7 @@ for k, v in pairs(original) do
     assert(cvars[k] == v, "cvar not restored: " .. k)
 end
 assert(toggles[1] and not toggles[2] and not toggles[3] and not toggles[4])
-assert(db.undo == nil and db.applied == nil and DialedInUICharDB.undoBars == nil)
+assert(DialedInUICharDB.undo == nil and db.applied == nil and DialedInUICharDB.undoBars == nil)
 slash("undo"); assert(lastSaid():find("nothing to undo", 1, true))
 
 -- Layout only: no cvars change, but the layout still applies and undo still works.
@@ -381,7 +386,7 @@ store.active = 1
 assert(not ns.Apply("center", true) and lastSaid():find("5 account layouts", 1, true))
 assert(calls.save == before, "must not save when full")
 store.layouts = { CopyTable(mine) }; store.active = 4
-db.undo = nil; DialedInUICharDB.undoBars = nil
+DialedInUICharDB.undo = nil; DialedInUICharDB.undoBars = nil; db.holders = {}
 
 inCombat = true
 assert(not ns.Apply("center", true) and lastSaid():find("combat", 1, true))
@@ -513,6 +518,97 @@ if rectsOut then
     f:write(table.concat(dump, "\n"))
     f:close()
 end
+
+---------------------------------------------------------------------------
+-- 8. Undo is per character, and the shared layout stays while anyone uses it
+---------------------------------------------------------------------------
+-- Logging in as another character: saved variables carry over, the
+-- character's own table is swapped, and the addon loads fresh.
+local function login(name, charDB)
+    for _, f in ipairs(frames) do
+        f._events = {}
+    end
+    playerName = name
+    DialedInUICharDB = charDB
+    local n = {}
+    for _, f in ipairs(files) do
+        assert(loadfile(dir .. "/" .. f))("DialedInUI", n)
+    end
+    fire("ADDON_LOADED", "DialedInUI")
+    fire("PLAYER_LOGIN")
+    return n, assert(SlashCmdList.DIALEDINUI)
+end
+
+store.layouts = { CopyTable(mine) }; store.active = 4
+db.holders = {}; db.applied = nil
+local bars0 = { GetActionBarToggles() }
+local charA, charB = {}, {}
+local nsA = login("Alpha", charA)
+assert(nsA.Apply("center", true))
+assert(charA.undo and charA.undoBars and db.holders["Alpha-Realm"])
+assert(store.active == 5 and #store.layouts == 2)
+
+-- Bravo was still on My Layout: Edit Mode keeps the active layout per character.
+store.active = 4
+local nsB = login("Bravo", charB)
+assert(not nsB.HasUndo(), "Bravo must not see Alpha's undo point")
+assert(nsB.Apply("healer", true))
+assert(charB.undo.layout.name == "My Layout" and db.holders["Bravo-Realm"])
+assert(#store.layouts == 2, "one shared DialedInUI layout")
+assert(nsB.Undo())
+assert(#store.layouts == 2 and store.layouts[2].layoutName == "DialedInUI", "Alpha still uses the layout")
+assert(store.active == 4 and charB.undo == nil and charB.undoBars == nil)
+assert(db.holders["Bravo-Realm"] == nil and db.holders["Alpha-Realm"] and db.applied == "healer")
+
+store.active = 5
+nsA = login("Alpha", charA)
+assert(nsA.HasUndo())
+assert(nsA.Undo())
+assert(#store.layouts == 1 and store.active == 4 and charA.undo == nil and charA.undoBars == nil)
+assert(next(db.holders) == nil and db.applied == nil)
+for k, v in pairs(original) do
+    assert(cvars[k] == v, "cvar not restored after two characters: " .. k)
+end
+for i = 1, 7 do
+    assert(toggles[i] == bars0[i], "bar " .. (i + 1) .. " not restored")
+end
+
+---------------------------------------------------------------------------
+-- 9. A DialedInUI layout the addon has no record of
+---------------------------------------------------------------------------
+local orphan = CopyTable(mine); orphan.layoutName = "DialedInUI"
+store.layouts = { CopyTable(mine), orphan }; store.active = 5
+local _, slashC = login("Charlie", {})
+fire("EDIT_MODE_LAYOUTS_UPDATED")
+assert(lastSaid():find("/dialed remove", 1, true), "orphan notice at login")
+slashC("status"); assert(lastSaid():find("/dialed remove", 1, true))
+slashC("undo"); assert(lastSaid():find("/dialed remove", 1, true))
+local r1 = reloads
+slashC("remove")
+assert(reloads == r1 + 1 and #store.layouts == 1 and store.layouts[1].layoutName == "My Layout")
+assert(store.active == 1, "Modern takes over when the removed layout was active")
+slashC("remove"); assert(lastSaid():find("no DialedInUI layout", 1, true))
+-- When another layout is active it stays active, even though it moves up a place.
+store.layouts = { CopyTable(orphan), CopyTable(mine) }; store.active = 5
+slashC("remove")
+assert(#store.layouts == 1 and store.active == 4)
+-- No notice when there is nothing wrong.
+local said = #out
+login("Charlie", {})
+fire("EDIT_MODE_LAYOUTS_UPDATED")
+for i = said + 1, #out do
+    assert(not out[i]:find("/dialed remove", 1, true), "notice without an orphan")
+end
+
+---------------------------------------------------------------------------
+-- 10. 0.1.0's account-wide undo moves to the first character to log in
+---------------------------------------------------------------------------
+store.layouts = { CopyTable(mine) }; store.active = 4
+db.undo = { layout = { name = "My Layout", layoutType = A_TYPE }, at = 1, cvars = {} }
+local charD = {}
+login("Delta", charD)
+assert(db.undo == nil and charD.undo and charD.undo.layout.name == "My Layout")
+assert(db.holders["Delta-Realm"] and db.version == 2)
 
 for _, l in ipairs(out) do realprint(l) end
 for _, o in ipairs(reach) do realprint("TRACKER REACH " .. o) end

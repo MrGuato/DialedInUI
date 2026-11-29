@@ -6,7 +6,7 @@ self = false
 -- Values the game client provides.
 read_globals = {
     "CreateFrame", "UIParent", "UISpecialFrames", "EditModeManagerFrame",
-    "InCombatLockdown", "GetTime", "ReloadUI", "GetCVar", "SetCVar",
+    "InCombatLockdown", "GetTime", "ReloadUI", "GetCVar", "SetCVar", "UnitName", "GetRealmName",
     "GetActionBarToggles", "SetActionBarToggles",
     "C_CVar", "C_EditMode", "C_GameRules", "C_UI",
     "Constants", "Enum", "InputUtil",
