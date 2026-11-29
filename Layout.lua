@@ -393,13 +393,59 @@ function Layout.Save(layout)
     return index
 end
 
--- Removes the DialedInUI layout and switches back to what the snapshot recorded.
-function Layout.Restore(snapshot)
+local function isOwned(layout)
+    return layout.layoutType == Enum.EditModeLayoutType.Account and layout.layoutName == Layout.OWNED_NAME
+end
+
+-- Position of the DialedInUI layout among the saved layouts, or nil when
+-- Edit Mode has none. Edit Mode keeps it even when the addon's own saved
+-- data is lost, so this is the only reliable way to know it is there.
+function Layout.FindOwned()
     local saved = readSaved()
-    local account = Enum.EditModeLayoutType.Account
+    for i, layout in ipairs(saved) do
+        if isOwned(layout) then
+            return i
+        end
+    end
+    return nil
+end
+
+-- Deletes the DialedInUI layout without any snapshot to return to. If it was
+-- the active layout, Blizzard's Modern layout takes over; otherwise the active
+-- layout stays the same one, even though its position moves up.
+function Layout.RemoveOwned()
+    local saved, active = readSaved()
+    local presets = numPresets()
+    local index = active or 1
+    local removed = false
     for i = #saved, 1, -1 do
-        if saved[i].layoutType == account and saved[i].layoutName == Layout.OWNED_NAME then
+        if isOwned(saved[i]) then
             table.remove(saved, i)
+            removed = true
+            if index == presets + i then
+                index = 1
+            elseif index > presets + i then
+                index = index - 1
+            end
+        end
+    end
+    if not removed then
+        return nil
+    end
+    C_EditMode.SaveLayouts({ layouts = saved, activeLayout = index })
+    C_EditMode.SetActiveLayout(index)
+    return index
+end
+
+-- Switches back to what the snapshot recorded and removes the DialedInUI
+-- layout, unless keepOwned is set because another character still uses it.
+function Layout.Restore(snapshot, keepOwned)
+    local saved = readSaved()
+    if not keepOwned then
+        for i = #saved, 1, -1 do
+            if isOwned(saved[i]) then
+                table.remove(saved, i)
+            end
         end
     end
 
