@@ -68,7 +68,11 @@ local function drawPreview(preset)
     local offX = (PREVIEW_W - screenW * scale) / 2
     local offY = (PREVIEW_H - screenH * scale) / 2
 
+    -- The screen sits a layer below the frame boxes. On the same layer the
+    -- draw order is not defined, and on the Forever client the screen was
+    -- drawn on top, hiding every box and leaving only the labels.
     local screen = texture(1)
+    screen:SetDrawLayer("BORDER")
     screen:SetColorTexture(0.10, 0.11, 0.13, 1)
     screen:ClearAllPoints()
     screen:SetPoint("BOTTOMLEFT", preview, "BOTTOMLEFT", offX, offY)
