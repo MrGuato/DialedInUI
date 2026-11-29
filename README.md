@@ -9,7 +9,12 @@ Pick a setup from the list, look at a sketch of it, click Apply. DialedInUI move
 your frames with Edit Mode, adjusts a few common game options, and reloads the
 UI. If you don't like it, Undo puts everything back the way it was.
 
-![The DialedInUI layout picker in game](docs/picker.png)
+![The DialedInUI layout picker in game, on Center Stage](docs/curseforge/picker-center.png)
+
+| | |
+|---|---|
+| ![Classic 2004](docs/curseforge/picker-classic.png) | ![Healer Focus](docs/curseforge/picker-healer.png) |
+| ![Ultrawide](docs/curseforge/picker-ultrawide.png) | ![Laptop](docs/curseforge/picker-laptop.png) |
 
 No frames are replaced and nothing is reskinned. Every layout is a normal Edit
 Mode layout called **DialedInUI**, so once it's applied you can open Edit Mode
@@ -80,6 +85,7 @@ tried several layouts in between.
 | `/dialed apply <name>` | Apply a layout by name, for example `/dialed apply center` |
 | `/dialed apply <name> layoutonly` | Apply only the frame positions |
 | `/dialed undo` | Go back to how things were |
+| `/dialed remove` | Delete the DialedInUI layout when there is nothing to undo |
 | `/dialed status` | Which layout is applied |
 | `/dialed check` | Check every layout against your game client |
 | `/dialed debug on\|off` | Keep a short diagnostic log in the saved data |
@@ -101,8 +107,10 @@ tried several layouts in between.
   your frames with a normal quest log, but on the narrower two a long list can
   reach down to the target frame. Collapse it, or use the Laptop layout, which
   keeps clear even then.
-- Extra action bars are turned on per character. Undo restores them on the
-  character that applied the layout.
+- Undo is kept per character: your active layout, settings and action bars
+  go back to how that character had them. The DialedInUI layout itself is
+  shared by the account and is only deleted once every character that
+  applied it has undone.
 
 ## Reporting a problem
 
